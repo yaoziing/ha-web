@@ -1,0 +1,53 @@
+services:
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    container_name: ha-prometheus
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.listen-address=0.0.0.0:9090
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./rules:/etc/prometheus/rules:ro
+      - /data/ha/prometheus:/prometheus
+    mem_limit: 256m
+
+  grafana:
+    image: grafana/grafana:10.4.1
+    container_name: ha-grafana
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-CHANGE_ME_GRAFANA_ADMIN_PASSWORD}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_USERS_DEFAULT_THEME: light
+      GF_SERVER_HTTP_PORT: "3000"
+      GF_SERVER_HTTP_ADDR: 0.0.0.0
+      TZ: Asia/Shanghai
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - /data/ha/grafana:/var/lib/grafana
+    mem_limit: 384m
+
+  alert-watch:
+    image: python:3.12-alpine
+    container_name: ha-alert-watch
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      PROM_URL: http://127.0.0.1:9090
+      ALERT_STATE: /state/alert_state.json
+      DINGTALK_LOG: /var/log/ha/dingtalk.log
+      DINGTALK_WEBHOOK: "${DINGTALK_WEBHOOK:-}"
+    volumes:
+      - /opt/ha-web/scripts/alert_watch.py:/scripts/alert_watch.py:ro
+      - /opt/ha-web/state:/state
+      - /var/log/ha:/var/log/ha
+    command: ["python3", "/scripts/alert_watch.py"]
+    mem_limit: 48m

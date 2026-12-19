@@ -1,0 +1,101 @@
+groups:
+  - name: ha-web-alerts
+    rules:
+      - alert: HaNodeDown
+        expr: up{job="ha_nodes"} == 0
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "节点 exporter 不可达"
+          description: "{{ $labels.instance }} 超过 10s 无法抓取指标，节点可能宕机"
+
+      - alert: MysqlDown
+        expr: ha_mysql_up == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "MySQL 不可用"
+          description: "{{ $labels.instance }} mysqld 健康检查失败超过 15s"
+
+      - alert: SemiSyncDegraded
+        expr: ha_is_master == 1 and ha_semi_sync_master_status == 0
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "半同步复制退化为异步"
+          description: "主库 {{ $labels.instance }} Rpl_semi_sync_master_status=OFF，需检查半同步插件与从库网络"
+
+      - alert: SemiSyncClientsLow
+        expr: ha_is_master == 1 and ha_semi_sync_master_clients < 2
+        for: 20s
+        labels:
+          severity: warning
+        annotations:
+          summary: "半同步从库数量不足"
+          description: "主库 {{ $labels.instance }} 半同步客户端数 {{ $value }} < 2"
+
+      - alert: ReplicationLagHigh
+        expr: ha_is_master == 0 and ha_mysql_up == 1 and ha_replication_lag_seconds > 10
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: "主从延迟过高"
+          description: "{{ $labels.instance }} 复制延迟 {{ $value }}s > 10s"
+
+      - alert: ReplicationBroken
+        expr: ha_is_master == 0 and ha_mysql_up == 1 and (ha_replication_io_running == 0 or ha_replication_sql_running == 0)
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "从库复制线程中断"
+          description: "{{ $labels.instance }} io={{ $value }}"
+
+      - alert: VipCountAbnormal
+        expr: sum((ha_vip_on_node == 1) and (up{job="ha_nodes"} == 1)) != 1
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "VIP 归属异常"
+          description: "当前持有 VIP 的节点数 != 1（脑裂或 VIP 丢失）"
+
+      - alert: MasterCountAbnormal
+        expr: sum((ha_is_master == 1) and (up{job="ha_nodes"} == 1)) != 1
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "主库角色数量异常"
+          description: "拓扑中主库节点数 != 1（脑裂或主库缺失）"
+
+      - alert: NginxGatewayDown
+        expr: ha_nginx_up == 0
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Nginx 网关不可用"
+          description: "{{ $labels.instance }} nginx /healthz 检查失败"
+
+      - alert: DiskUsageHigh
+        expr: ha_disk_used_percent > 85
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "磁盘使用率过高"
+          description: "{{ $labels.instance }} 根分区使用率 {{ $value }}%"
+
+      - alert: ThreadsConnectedHigh
+        expr: ha_threads_connected > 150
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "MySQL 连接数过高"
+          description: "{{ $labels.instance }} Threads_connected={{ $value }}"

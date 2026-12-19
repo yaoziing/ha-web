@@ -1,0 +1,12 @@
+[Unit]
+Description=HA Web inspect & metrics collector (every 10s -> /opt/ha-web/metrics/ha_metrics.prom)
+After=docker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/ha-web/scripts/inspect.py --loop
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

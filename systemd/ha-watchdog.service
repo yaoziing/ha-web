@@ -1,0 +1,13 @@
+[Unit]
+Description=HA Web watchdog (auto rejoin replica / guard master role)
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+ExecStart=/opt/ha-web/scripts/watchdog.sh
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

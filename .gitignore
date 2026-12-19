@@ -1,0 +1,8 @@
+# local deployment artifacts / secrets / runtime data
+.env
+state/
+logs/
+dist/
+*.tgz
+*.log
+node/.env

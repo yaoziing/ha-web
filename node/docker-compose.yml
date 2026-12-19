@@ -1,0 +1,94 @@
+# 每个节点都运行同一套栈：mysql + app-v1 + app-v2 + nginx(host network) + exporter
+# 角色差异（server-id / IP）由同目录 .env 提供，主从角色由 topology.env 与脚本驱动
+services:
+  mysql:
+    image: mysql:8.0.35
+    container_name: ha-mysql
+    restart: unless-stopped
+    command:
+      - --server-id=${SERVER_ID}
+      - --report-host=${NODE_IP}
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-CHANGE_ME_MYSQL_ROOT_PASSWORD}
+      TZ: Asia/Shanghai
+    ports:
+      - "3306:3306"
+    volumes:
+      - ${HA_DIR}/mysql/conf.d:/etc/mysql/conf.d:ro
+      - /data/ha/mysql:/data/ha/mysql
+      - ${HA_DIR}/logs/mysql:/var/log/mysql
+    mem_limit: 460m
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+
+  app-v1:
+    build: ./app
+    image: ha-app:latest
+    container_name: ha-app-v1
+    restart: unless-stopped
+    command: ["python3", "/app/app.py", "8001"]
+    environment:
+      APP_VERSION: v1
+      DB_PASS: ${APP_PASSWORD:-CHANGE_ME_APP_PASSWORD}
+      VIP: ${VIP}
+      WRITE_PORT: "3307"
+      READ_PORT: "3308"
+      NODE_NAME: ${NODE_IP}
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:8001:8001"
+    mem_limit: 96m
+
+  app-v2:
+    image: ha-app:latest
+    container_name: ha-app-v2
+    restart: unless-stopped
+    depends_on:
+      app-v1:
+        condition: service_started
+    command: ["python3", "/app/app.py", "8002"]
+    environment:
+      APP_VERSION: v2
+      DB_PASS: ${APP_PASSWORD:-CHANGE_ME_APP_PASSWORD}
+      VIP: ${VIP}
+      WRITE_PORT: "3307"
+      READ_PORT: "3308"
+      NODE_NAME: ${NODE_IP}
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:8002:8002"
+    mem_limit: 96m
+
+  nginx:
+    image: nginx:latest
+    container_name: ha-nginx
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ${HA_DIR}/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${HA_DIR}/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ${HA_DIR}/nginx/stream.d:/etc/nginx/stream.d:ro
+      - ${HA_DIR}/nginx/upstream.d:/etc/nginx/upstream.d:ro
+      - ${HA_DIR}/logs/nginx:/var/log/nginx
+    depends_on:
+      - app-v1
+      - app-v2
+    mem_limit: 96m
+
+  exporter:
+    image: python:3.12-alpine
+    container_name: ha-exporter
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      METRICS_FILE: /metrics/ha_metrics.prom
+      EXPORTER_PORT: "9104"
+    volumes:
+      - ${HA_DIR}/metrics:/metrics:ro
+      - ${HA_DIR}/scripts/exporter.py:/scripts/exporter.py:ro
+    command: ["python3", "/scripts/exporter.py"]
+    mem_limit: 40m
